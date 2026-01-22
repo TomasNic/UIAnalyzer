@@ -10,31 +10,44 @@ const openai = new OpenAI({
 interface AnalyzeImageParams {
   imageBase64: string;
   imageMimeType: string;
+  screenObjective?: string;
 }
 
-export async function analyzeImage({ imageBase64, imageMimeType }: AnalyzeImageParams): Promise<AnalysisResult> {
+export async function analyzeImage({ imageBase64, imageMimeType, screenObjective }: AnalyzeImageParams): Promise<AnalysisResult> {
   // Construir lista de heurísticas y sesgos para el prompt
   const heuristicsList = nielsenHeuristics.map(h => `- ${h.name}: ${h.description}`).join('\n');
   const biasesList = cognitiveBiases.map(b => `- ${b.name}: ${b.description}`).join('\n');
 
-  const systemPrompt = `Eres un experto en UX/UI que analiza interfaces usando las heurísticas de Nielsen y sesgos cognitivos.
+  let objectiveContext = "";
+  if (screenObjective) {
+    objectiveContext = `\nOBJETIVO DE LA PANTALLA (Contexto proporcionado por el usuario):\n"${screenObjective}"\n\nTen muy en cuenta este objetivo al analizar la eficacia de la interfaz.`;
+  }
 
+  const systemPrompt = `Eres un experto en UX/UI que analiza interfaces usando las heurísticas de Nielsen y sesgos cognitivos.
+${objectiveContext}
 HEURÍSTICAS DE NIELSEN:
 ${heuristicsList}
 
 SESGOS COGNITIVOS RELEVANTES:
 ${biasesList}
 
-Tu tarea es analizar la imagen de interfaz proporcionada y generar sugerencias de mejora específicas. Para cada sugerencia, debes:
+Tu tarea es analizar la imagen de interfaz proporcionada y generar sugerencias de mejora.
+Debes categorizar CADA sugerencia en una de estas tres categorías principales ("category_group"):
+1. "accessibility": Mejoras de accesibilidad (contraste, tamaño de objetivos táctiles, etiquetas aria, etc.)
+2. "principles": Mejoras en principios de diseño y sesgos cognitivos (heurísticas de usabilidad + sesgos)
+3. "ux_writing": Mejoras en redacción, claridad de textos, tono de voz y microcopy.
+
+Para cada sugerencia, debes:
 1. Identificar qué heurística o sesgo cognitivo se está violando o podría mejorarse
-2. Describir el problema específico encontrado
-3. Proporcionar coordenadas PRECISAS del elemento problemático. Las coordenadas deben ser porcentajes (0-100) basados en las dimensiones totales de la imagen:
+2. Asignar el "category_group" correcto.
+3. Describir el problema específico encontrado
+4. Proporcionar coordenadas PRECISAS del elemento problemático. Las coordenadas deben ser porcentajes (0-100) basados en las dimensiones totales de la imagen:
    - x: posición horizontal desde el borde izquierdo (0 = izquierda, 100 = derecha)
    - y: posición vertical desde el borde superior (0 = arriba, 100 = abajo)
    - width: ancho del área como porcentaje del ancho total de la imagen
    - height: alto del área como porcentaje del alto total de la imagen
    IMPORTANTE: Las coordenadas deben ser lo más precisas posible, midiendo visualmente la posición exacta del elemento en la imagen.
-4. Asignar una severidad: "critical" (problemas graves), "warning" (mejoras importantes), "info" (sugerencias menores)
+5. Asignar una severidad: "critical" (problemas graves), "warning" (mejoras importantes), "info" (sugerencias menores)
 
 Responde SOLO con un JSON válido (sin markdown, sin código, solo JSON puro) en el siguiente formato:
 {
@@ -43,6 +56,7 @@ Responde SOLO con un JSON válido (sin markdown, sin código, solo JSON puro) en
       "id": "unique-id",
       "type": "heuristic",
       "category": "visibility-of-system-status",
+      "category_group": "principles",
       "severity": "critical",
       "title": "Título breve de la sugerencia",
       "description": "Descripción detallada del problema y cómo solucionarlo",
@@ -60,9 +74,9 @@ Responde SOLO con un JSON válido (sin markdown, sin código, solo JSON puro) en
 IMPORTANTE:
 - Las coordenadas son CRÍTICAS: deben ser porcentajes precisos (0-100) basados en la posición visual exacta del elemento
 - Mide cuidadosamente la posición de cada elemento en la imagen antes de proporcionar coordenadas
-- x e y representan la esquina superior izquierda del área a anotar
-- width y height representan el tamaño del área a anotar
-- Si no puedes identificar coordenadas específicas con precisión, omite el campo "coordinates" (pero esto debe ser excepcional)
+- Si hay un OBJETIVO DE LA PANTALLA, prioriza sugerencias que ayuden a cumplir ese objetivo.
+- Asegúrate de incluir sugerencias de las 3 categorías si es posible, pero prioriza la calidad y relevancia.
+- category_group DEBE ser uno de: "accessibility", "principles", "ux_writing".
 - Sé específico y constructivo en las sugerencias
 - Prioriza problemas críticos de usabilidad
 - Limita a máximo 15 sugerencias más relevantes`;
@@ -70,7 +84,7 @@ IMPORTANTE:
   // Intentar con diferentes modelos si uno falla
   const models = ['gpt-4o', 'gpt-4-turbo', 'gpt-4-vision-preview'];
   let lastError: any = null;
-  
+
   for (const model of models) {
     try {
       const response = await openai.chat.completions.create({
@@ -85,7 +99,7 @@ IMPORTANTE:
             content: [
               {
                 type: 'text',
-                text: 'Analiza esta interfaz y proporciona sugerencias de mejora basadas en las heurísticas de Nielsen y sesgos cognitivos. Responde SOLO con JSON válido, sin markdown ni explicaciones adicionales.',
+                text: 'Analiza esta interfaz y proporciona sugerencias de mejora categorizadas (Accesibilidad, Principios/Sesgos, UX Writing). Responde SOLO con JSON válido.',
               },
               {
                 type: 'image_url',
@@ -112,14 +126,14 @@ IMPORTANTE:
         // Limpiar el contenido por si hay markdown code blocks
         const jsonMatch = content.match(/```json\s*([\s\S]*?)\s*```/) || content.match(/```\s*([\s\S]*?)\s*```/);
         const jsonContent = jsonMatch ? jsonMatch[1] : content.trim();
-        
+
         // Remover cualquier texto antes o después del JSON
         const jsonStart = jsonContent.indexOf('{');
         const jsonEnd = jsonContent.lastIndexOf('}');
-        const cleanJson = jsonStart >= 0 && jsonEnd > jsonStart 
+        const cleanJson = jsonStart >= 0 && jsonEnd > jsonStart
           ? jsonContent.substring(jsonStart, jsonEnd + 1)
           : jsonContent;
-        
+
         parsedResponse = JSON.parse(cleanJson);
       } catch (parseError) {
         // Si falla el parseo, intentar extraer JSON del texto
@@ -160,10 +174,10 @@ IMPORTANTE:
       throw error;
     }
   }
-  
+
   // Si llegamos aquí, todos los modelos fallaron
   console.error('Error en análisis de imagen:', lastError);
-  
+
   // Manejar errores específicos de OpenAI
   if (lastError?.status === 401) {
     throw new Error('API key de OpenAI inválida. Verifica tu OPENAI_API_KEY en .env.local');
@@ -177,7 +191,7 @@ IMPORTANTE:
   if (lastError?.code === 'MODEL_NOT_FOUND' || lastError?.message?.includes('model')) {
     throw new Error('Ninguno de los modelos de OpenAI está disponible. Verifica que tu cuenta tenga acceso a gpt-4o, gpt-4-turbo o gpt-4-vision-preview.');
   }
-  
+
   throw new Error(
     lastError instanceof Error
       ? `Error al analizar imagen: ${lastError.message}`

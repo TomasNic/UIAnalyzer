@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
     // Parsear form data
     const formData = await request.formData();
     const imageFile = formData.get('image') as File | null;
+    const screenObjective = formData.get('screenObjective') as string | null;
 
     if (!imageFile) {
       return NextResponse.json(
@@ -65,6 +66,7 @@ export async function POST(request: NextRequest) {
       analysisResult = await analyzeImage({
         imageBase64: processedImage.base64,
         imageMimeType: processedImage.mimeType,
+        screenObjective: screenObjective || undefined,
       });
     } catch (error) {
       console.error('Error en análisis:', error);

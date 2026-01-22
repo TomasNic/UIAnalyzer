@@ -2,6 +2,7 @@ export interface Suggestion {
   id: string;
   type: 'heuristic' | 'cognitive_bias';
   category: string; // nombre de heurística o sesgo
+  category_group: 'accessibility' | 'principles' | 'ux_writing';
   severity: 'critical' | 'warning' | 'info';
   title: string;
   description: string;

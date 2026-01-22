@@ -51,8 +51,22 @@ export default function SuggestionsPanel({
     }
   };
 
+  const getCategoryGroupLabel = (group: string) => {
+    switch (group) {
+      case 'accessibility':
+        return 'Mejoras de Accesibilidad';
+      case 'principles':
+        return 'Principios de Diseño y Sesgos Cognitivos';
+      case 'ux_writing':
+        return 'UX Writing';
+      default:
+        return 'Otras Mejoras';
+    }
+  };
+
   const groupedSuggestions = suggestions.reduce((acc, suggestion) => {
-    const key = suggestion.category;
+    // Default to 'principles' if no group is provided (backwards compatibility)
+    const key = suggestion.category_group || 'principles';
     if (!acc[key]) {
       acc[key] = [];
     }
@@ -81,39 +95,46 @@ export default function SuggestionsPanel({
         </p>
       </div>
 
-      <div className="space-y-6">
-        {Object.entries(groupedSuggestions).map(([category, categorySuggestions]) => (
-          <div key={category} className="border-b border-gray-200 dark:border-gray-700 pb-4 last:border-b-0">
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-3">
-              {getCategoryName(categorySuggestions[0])}
+      <div className="space-y-8">
+        {Object.entries(groupedSuggestions).map(([group, groupSuggestions]) => (
+          <div key={group} className="border-b border-gray-200 dark:border-gray-700 pb-6 last:border-b-0">
+            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 bg-gray-50 dark:bg-gray-700/50 p-3 rounded-lg">
+              {getCategoryGroupLabel(group)}
             </h3>
-            <div className="space-y-3">
-              {categorySuggestions.map((suggestion, index) => {
+            <div className="space-y-4">
+              {groupSuggestions.map((suggestion, index) => {
                 const isHovered = hoveredSuggestion?.id === suggestion.id;
+                const categoryName = getCategoryName(suggestion);
+
                 return (
                   <div
                     key={suggestion.id}
                     onMouseEnter={() => onSuggestionHover?.(suggestion)}
                     onMouseLeave={() => onSuggestionHover?.(null)}
                     className={`
-                      p-4 rounded-lg border-2 transition-all cursor-pointer
+                      p-4 rounded-lg border-2 transition-all cursor-pointer relative
                       ${isHovered
                         ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                        : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50'
+                        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900'
                       }
                     `}
                   >
                     <div className="flex items-start justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary-600 text-white text-sm font-bold">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary-600 text-white text-sm font-bold shrink-0">
                           {suggestions.findIndex(s => s.id === suggestion.id) + 1}
                         </span>
-                        <h4 className="font-semibold text-gray-900 dark:text-white">
-                          {suggestion.title}
-                        </h4>
+                        <div className="flex flex-col">
+                          <h4 className="font-semibold text-gray-900 dark:text-white">
+                            {suggestion.title}
+                          </h4>
+                          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+                            {categoryName}
+                          </span>
+                        </div>
                       </div>
                       <span
-                        className={`px-2 py-1 rounded text-xs font-medium ${getSeverityBadgeColor(
+                        className={`px-2 py-1 rounded text-xs font-medium shrink-0 ml-2 ${getSeverityBadgeColor(
                           suggestion.severity
                         )}`}
                       >

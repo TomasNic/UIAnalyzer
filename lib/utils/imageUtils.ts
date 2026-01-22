@@ -20,17 +20,17 @@ export async function processImage(file: File): Promise<{ base64: string; mimeTy
   const buffer = Buffer.from(arrayBuffer);
 
   // Procesar con Sharp: redimensionar si es necesario y convertir a formato optimizado
-  let processedBuffer = buffer;
-  
+  let processedBuffer: any = buffer;
+
   try {
-    const metadata = await sharp(buffer).metadata();
-    
+    const metadata = await sharp(buffer as any).metadata();
+
     // Redimensionar si es muy grande
     if (metadata.width && metadata.height) {
       const maxDim = Math.max(metadata.width, metadata.height);
       if (maxDim > MAX_DIMENSION) {
         const scale = MAX_DIMENSION / maxDim;
-        processedBuffer = await sharp(buffer)
+        processedBuffer = await sharp(buffer as any)
           .resize(Math.round(metadata.width * scale), Math.round(metadata.height * scale), {
             fit: 'inside',
             withoutEnlargement: true,
@@ -61,7 +61,7 @@ export async function processImage(file: File): Promise<{ base64: string; mimeTy
     return { base64, mimeType };
   } catch (error: any) {
     console.error('Error detallado al procesar imagen:', error);
-    
+
     // Manejar errores específicos de Sharp
     if (error?.code === 'MODULE_NOT_FOUND' || error?.message?.includes('sharp')) {
       throw new Error('Sharp no está instalado correctamente. Ejecuta: npm install sharp');
@@ -69,7 +69,7 @@ export async function processImage(file: File): Promise<{ base64: string; mimeTy
     if (error?.message?.includes('Input buffer')) {
       throw new Error('Formato de imagen no válido o archivo corrupto');
     }
-    
+
     throw new Error(`Error al procesar imagen: ${error instanceof Error ? error.message : 'Error desconocido'}`);
   }
 }

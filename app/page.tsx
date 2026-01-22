@@ -22,6 +22,7 @@ export default function Home() {
   const { imagePreview, analysisResult, isLoading, error, setImage, setLoading, setError, reset } = useAnalysisStore();
   const [analysisStarted, setAnalysisStarted] = useState(false);
   const [hoveredSuggestion, setHoveredSuggestion] = useState<Suggestion | null>(null);
+  const [screenObjective, setScreenObjective] = useState('');
 
   const handleImageSelected = useCallback(async (file: File) => {
     // Crear preview de la imagen
@@ -39,6 +40,9 @@ export default function Home() {
     try {
       const formData = new FormData();
       formData.append('image', file);
+      if (screenObjective.trim()) {
+        formData.append('screenObjective', screenObjective.trim());
+      }
 
       const response = await fetch('/api/analyze', {
         method: 'POST',
@@ -68,11 +72,15 @@ export default function Home() {
     <main className="min-h-screen bg-gradient-to-b from-gray-50 to-white dark:from-gray-900 dark:to-gray-800">
       <div className="container mx-auto">
         {!analysisStarted ? (
-          <Hero onImageSelected={handleImageSelected} disabled={isLoading} />
+          <Hero
+            onImageSelected={handleImageSelected}
+            onObjectiveChange={setScreenObjective}
+            disabled={isLoading}
+          />
         ) : (
           <div className="w-full max-w-6xl mx-auto px-4 py-8">
             {isLoading && <LoadingSpinner />}
-            
+
             {error && (
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-6">
                 <p className="text-red-800 dark:text-red-200">{error}</p>
