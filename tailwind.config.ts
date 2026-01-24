@@ -21,6 +21,13 @@ const config: Config = {
           800: '#075985',
           900: '#0c4a6e',
         },
+        dark: {
+          bg: '#050505',
+          card: '#0A0A0A',
+          border: '#1F1F1F',
+          accelerator: '#6366f1', // Indigoish purple
+          cyan: '#06b6d4',
+        }
       },
     },
   },

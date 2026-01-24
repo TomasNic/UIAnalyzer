@@ -13,10 +13,10 @@ const analyzeRequestSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    // Verificar API key
-    if (!process.env.OPENAI_API_KEY) {
+    // Verificar API keys
+    if (!process.env.OPENAI_API_KEY && !process.env.XAI_API_KEY) {
       return NextResponse.json(
-        { error: 'OPENAI_API_KEY no está configurada' },
+        { error: 'No hay API Keys configuradas (OPENAI_API_KEY o XAI_API_KEY)' },
         { status: 500 }
       );
     }
@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const imageFile = formData.get('image') as File | null;
     const screenObjective = formData.get('screenObjective') as string | null;
+    const provider = (formData.get('provider') as 'openai' | 'grok') || 'openai';
 
     if (!imageFile) {
       return NextResponse.json(
@@ -60,13 +61,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Analizar imagen con OpenAI
+    // Analizar imagen
     let analysisResult;
     try {
       analysisResult = await analyzeImage({
         imageBase64: processedImage.base64,
         imageMimeType: processedImage.mimeType,
         screenObjective: screenObjective || undefined,
+        provider,
       });
     } catch (error) {
       console.error('Error en análisis:', error);

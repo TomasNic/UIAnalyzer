@@ -1,5 +1,8 @@
 import type { Metadata } from 'next'
+import { Space_Grotesk } from 'next/font/google'
 import './globals.css'
+
+const spaceGrotesk = Space_Grotesk({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
   title: 'UI Analyzer - Análisis de Interfaces',
@@ -13,7 +16,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es">
-      <body className="antialiased">{children}</body>
+      <body className={`${spaceGrotesk.className} antialiased bg-[#050505] text-white`}>{children}</body>
     </html>
   )
 }

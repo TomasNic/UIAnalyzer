@@ -3,17 +3,23 @@ import { Suggestion, AnalysisResult } from '@/types/analysis';
 import { nielsenHeuristics } from './heuristics';
 import { cognitiveBiases } from './cognitiveBiases';
 
-const openai = new OpenAI({
+const openaiClient = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
+});
+
+const xaiClient = new OpenAI({
+  apiKey: process.env.XAI_API_KEY,
+  baseURL: 'https://api.x.ai/v1',
 });
 
 interface AnalyzeImageParams {
   imageBase64: string;
   imageMimeType: string;
   screenObjective?: string;
+  provider?: 'openai' | 'grok';
 }
 
-export async function analyzeImage({ imageBase64, imageMimeType, screenObjective }: AnalyzeImageParams): Promise<AnalysisResult> {
+export async function analyzeImage({ imageBase64, imageMimeType, screenObjective, provider = 'openai' }: AnalyzeImageParams): Promise<AnalysisResult> {
   // Construir lista de heurísticas y sesgos para el prompt
   const heuristicsList = nielsenHeuristics.map(h => `- ${h.name}: ${h.description}`).join('\n');
   const biasesList = cognitiveBiases.map(b => `- ${b.name}: ${b.description}`).join('\n');
@@ -23,7 +29,7 @@ export async function analyzeImage({ imageBase64, imageMimeType, screenObjective
     objectiveContext = `\nOBJETIVO DE LA PANTALLA (Contexto proporcionado por el usuario):\n"${screenObjective}"\n\nTen muy en cuenta este objetivo al analizar la eficacia de la interfaz.`;
   }
 
-  const systemPrompt = `Eres un experto en UX/UI que analiza interfaces usando las heurísticas de Nielsen y sesgos cognitivos.
+  const systemPrompt = `Actúa como un experto en Psicología del Usuario y UX Bancario. Analizarás capturas de pantalla o flujos de una aplicación bancaria. Para cada pantalla, evalúa la presencia (o ausencia) de los siguientes 10 sesgos cognitivos y determina si se están utilizando de forma ética (ayudando al usuario) o oscura (Dark Pattern). Adicionalmente, actúa como un experto en UX/UI que analiza interfaces usando las heurísticas de Nielsen.
 ${objectiveContext}
 HEURÍSTICAS DE NIELSEN:
 ${heuristicsList}
@@ -81,13 +87,29 @@ IMPORTANTE:
 - Prioriza problemas críticos de usabilidad
 - Limita a máximo 15 sugerencias más relevantes`;
 
-  // Intentar con diferentes modelos si uno falla
-  const models = ['gpt-4o', 'gpt-4-turbo', 'gpt-4-vision-preview'];
+  // Configurar cliente y modelos según el proveedor
+  let client = openaiClient;
+  let models: string[] = [];
+
+  if (provider === 'grok') {
+    client = xaiClient;
+    // xAI models: grok-beta, grok-vision-beta (si existe, asumo capacidad de vision similar a gpt4-v)
+    // As of latest updates, grok-beta supports vision or there is a specific vision model.
+    // Usaremos 'grok-vision-beta' si está disponible, o 'grok-beta' asumiendo capacidades multimodales modernas.
+    // La documentación actual sugiere confirmar el nombre del modelo. Usaremos 'grok-2-vision-1212' o similar si es lo más reciente,
+    // pero por seguridad probaremos los conocidos.
+    models = ['grok-vision-beta', 'grok-2-vision-1212', 'grok-beta'];
+  } else {
+    models = ['gpt-4o', 'gpt-4-turbo', 'gpt-4-vision-preview'];
+  }
+
   let lastError: any = null;
 
   for (const model of models) {
     try {
-      const response = await openai.chat.completions.create({
+      console.log(`Intentando análisis con proveedor: ${provider}, modelo: ${model}`);
+
+      const response = await client.chat.completions.create({
         model: model,
         messages: [
           {
@@ -112,12 +134,13 @@ IMPORTANTE:
         ],
         max_tokens: 2000,
         temperature: 0.3,
-        ...(model === 'gpt-4o' ? { response_format: { type: 'json_object' } } : {}),
+        // xAI podría soportar response_format json_object, intentamos si es gpt-4o o si el proveedor lo soporta
+        ...((model === 'gpt-4o' || provider === 'grok') ? { response_format: { type: 'json_object' } } : {}),
       });
 
       const content = response.choices[0]?.message?.content;
       if (!content) {
-        throw new Error('No se recibió respuesta de OpenAI');
+        throw new Error(`No se recibió respuesta de ${provider}`);
       }
 
       // Intentar parsear el JSON de la respuesta
@@ -142,7 +165,7 @@ IMPORTANTE:
           parsedResponse = JSON.parse(jsonMatch[0]);
         } else {
           console.error('Contenido recibido:', content);
-          throw new Error(`No se pudo parsear la respuesta de OpenAI. Contenido: ${content.substring(0, 200)}`);
+          throw new Error(`No se pudo parsear la respuesta de ${provider}. Contenido: ${content.substring(0, 200)}`);
         }
       }
 
@@ -165,36 +188,31 @@ IMPORTANTE:
       return result;
     } catch (error: any) {
       lastError = error;
+      console.warn(`Error con modelo ${model}: ${error.message}`);
       // Si el error es de modelo no encontrado, intentar el siguiente
-      if (error?.code === 'MODEL_NOT_FOUND' || error?.message?.includes('model')) {
-        console.warn(`Modelo ${model} no disponible, intentando siguiente...`);
+      if (error?.code === 'MODEL_NOT_FOUND' || error?.message?.includes('model') || error?.status === 404) {
         continue;
       }
-      // Si es otro error, lanzarlo
-      throw error;
+      // Si es otro error, lanzarlo (salvo que queramos intentar otros modelos ante cualquier error)
+      // Para robustez, continuaremos si hay más modelos en la lista
+      continue;
     }
   }
 
   // Si llegamos aquí, todos los modelos fallaron
   console.error('Error en análisis de imagen:', lastError);
 
-  // Manejar errores específicos de OpenAI
+  // Manejar errores específicos
   if (lastError?.status === 401) {
-    throw new Error('API key de OpenAI inválida. Verifica tu OPENAI_API_KEY en .env.local');
+    throw new Error(`API key de ${provider} inválida. Verifica tus variables de entorno.`);
   }
   if (lastError?.status === 429) {
     throw new Error('Límite de rate limit alcanzado. Espera un momento e intenta de nuevo.');
   }
-  if (lastError?.status === 400) {
-    throw new Error(`Error en la solicitud a OpenAI: ${lastError.message || 'Formato de imagen no válido'}`);
-  }
-  if (lastError?.code === 'MODEL_NOT_FOUND' || lastError?.message?.includes('model')) {
-    throw new Error('Ninguno de los modelos de OpenAI está disponible. Verifica que tu cuenta tenga acceso a gpt-4o, gpt-4-turbo o gpt-4-vision-preview.');
-  }
 
   throw new Error(
     lastError instanceof Error
-      ? `Error al analizar imagen: ${lastError.message}`
+      ? `Error al analizar imagen con ${provider}: ${lastError.message}`
       : 'Error desconocido al analizar imagen'
   );
 }

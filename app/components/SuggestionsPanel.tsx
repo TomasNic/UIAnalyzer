@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Suggestion } from '@/types/analysis';
 import { getHeuristicById } from '@/lib/ai/heuristics';
 import { getCognitiveBiasById } from '@/lib/ai/cognitiveBiases';
@@ -10,34 +11,38 @@ interface SuggestionsPanelProps {
   hoveredSuggestion: Suggestion | null;
 }
 
+type TabType = 'accessibility' | 'principles' | 'ux_writing';
+
 export default function SuggestionsPanel({
   suggestions,
   onSuggestionHover,
   hoveredSuggestion,
 }: SuggestionsPanelProps) {
+  const [activeTab, setActiveTab] = useState<TabType>('accessibility');
+
   const getSeverityBadgeColor = (severity: Suggestion['severity']) => {
     switch (severity) {
       case 'critical':
-        return 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300';
+        return 'bg-red-900/40 text-red-200 border border-red-900';
       case 'warning':
-        return 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300';
+        return 'bg-amber-900/40 text-amber-200 border border-amber-900';
       case 'info':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300';
+        return 'bg-blue-900/40 text-blue-200 border border-blue-900';
       default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300';
+        return 'bg-gray-800 text-gray-300 border border-gray-700';
     }
   };
 
   const getSeverityLabel = (severity: Suggestion['severity']) => {
     switch (severity) {
       case 'critical':
-        return 'Crítico';
+        return 'CRÍTICO';
       case 'warning':
-        return 'Advertencia';
+        return 'ADVERTENCIA';
       case 'info':
-        return 'Informativo';
+        return 'INFO';
       default:
-        return 'General';
+        return 'GENERAL';
     }
   };
 
@@ -51,110 +56,112 @@ export default function SuggestionsPanel({
     }
   };
 
-  const getCategoryGroupLabel = (group: string) => {
-    switch (group) {
-      case 'accessibility':
-        return 'Mejoras de Accesibilidad';
-      case 'principles':
-        return 'Principios de Diseño y Sesgos Cognitivos';
-      case 'ux_writing':
-        return 'UX Writing';
-      default:
-        return 'Otras Mejoras';
-    }
-  };
+  const categories: { id: TabType; label: string }[] = [
+    { id: 'accessibility', label: 'ACCESIBILIDAD' },
+    { id: 'principles', label: 'PRINCIPIOS & SESGOS' },
+    { id: 'ux_writing', label: 'UX WRITING' },
+  ];
 
-  const groupedSuggestions = suggestions.reduce((acc, suggestion) => {
-    // Default to 'principles' if no group is provided (backwards compatibility)
-    const key = suggestion.category_group || 'principles';
-    if (!acc[key]) {
-      acc[key] = [];
-    }
-    acc[key].push(suggestion);
-    return acc;
-  }, {} as Record<string, Suggestion[]>);
+  const filteredSuggestions = suggestions.filter(s => {
+    const group = s.category_group || 'principles'; // Default fallback
+    return group === activeTab;
+  });
 
   if (suggestions.length === 0) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
-        <p className="text-gray-500 dark:text-gray-400 text-center">
-          No se encontraron sugerencias de mejora.
+      <div className="bg-[#0A0A0A] border border-[#1F1F1F] rounded-2xl p-6 h-full flex items-center justify-center">
+        <p className="text-gray-500 text-center font-mono text-xs">
+          NO SE ENCONTRARON HALLAZGOS.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 max-h-[800px] overflow-y-auto">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-          Sugerencias de Mejora
+    <div className="bg-[#0A0A0A] border border-[#1F1F1F] rounded-3xl p-6 h-full flex flex-col overflow-hidden">
+      <div className="mb-6 flex-none">
+        <h2 className="text-xl font-bold text-white mb-4 tracking-wide">
+          Hallazgos Detectados
         </h2>
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          {suggestions.length} sugerencia{suggestions.length !== 1 ? 's' : ''} encontrada{suggestions.length !== 1 ? 's' : ''}
-        </p>
+
+        {/* Tabs */}
+        <div className="flex space-x-2 border-b border-[#222] pb-1 overflow-x-auto scrollbar-hide">
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setActiveTab(cat.id)}
+              className={`
+                px-4 py-2 text-[10px] font-bold tracking-[0.15em] uppercase whitespace-nowrap transition-all rounded-t-lg
+                ${activeTab === cat.id
+                  ? 'bg-[#111] text-cyan-400 border-b-2 border-cyan-500'
+                  : 'text-gray-600 hover:text-gray-400'
+                }
+              `}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="space-y-8">
-        {Object.entries(groupedSuggestions).map(([group, groupSuggestions]) => (
-          <div key={group} className="border-b border-gray-200 dark:border-gray-700 pb-6 last:border-b-0">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4 bg-gray-50 dark:bg-gray-700/50 p-3 rounded-lg">
-              {getCategoryGroupLabel(group)}
-            </h3>
-            <div className="space-y-4">
-              {groupSuggestions.map((suggestion, index) => {
-                const isHovered = hoveredSuggestion?.id === suggestion.id;
-                const categoryName = getCategoryName(suggestion);
+      <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+        {filteredSuggestions.length > 0 ? (
+          <div className="space-y-4">
+            {filteredSuggestions.map((suggestion, index) => {
+              const isHovered = hoveredSuggestion?.id === suggestion.id;
+              const categoryName = getCategoryName(suggestion);
 
-                return (
-                  <div
-                    key={suggestion.id}
-                    onMouseEnter={() => onSuggestionHover?.(suggestion)}
-                    onMouseLeave={() => onSuggestionHover?.(null)}
-                    className={`
-                      p-4 rounded-lg border-2 transition-all cursor-pointer relative
-                      ${isHovered
-                        ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900'
-                      }
-                    `}
-                  >
-                    <div className="flex items-start justify-between mb-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary-600 text-white text-sm font-bold shrink-0">
-                          {suggestions.findIndex(s => s.id === suggestion.id) + 1}
-                        </span>
-                        <div className="flex flex-col">
-                          <h4 className="font-semibold text-gray-900 dark:text-white">
-                            {suggestion.title}
-                          </h4>
-                          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            {categoryName}
-                          </span>
-                        </div>
-                      </div>
-                      <span
-                        className={`px-2 py-1 rounded text-xs font-medium shrink-0 ml-2 ${getSeverityBadgeColor(
-                          suggestion.severity
-                        )}`}
-                      >
-                        {getSeverityLabel(suggestion.severity)}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-700 dark:text-gray-300 ml-8">
-                      {suggestion.description}
-                    </p>
-                    {suggestion.element && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 ml-8 italic">
-                        Elemento: {suggestion.element}
-                      </p>
-                    )}
+              return (
+                <div
+                  key={suggestion.id}
+                  onMouseEnter={() => onSuggestionHover?.(suggestion)}
+                  onMouseLeave={() => onSuggestionHover?.(null)}
+                  className={`
+                    p-5 rounded-xl border transition-all cursor-pointer relative group
+                    ${isHovered
+                      ? 'border-cyan-500/50 bg-cyan-900/10'
+                      : 'border-[#222] bg-[#0F0F0F] hover:border-[#333]'
+                    }
+                  `}
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <span className="text-[10px] font-bold tracking-widest text-gray-500 uppercase line-clamp-1 max-w-[60%]">
+                      {categoryName}
+                    </span>
+                    <span
+                      className={`px-2 py-1 rounded text-[10px] font-bold tracking-wider ${getSeverityBadgeColor(
+                        suggestion.severity
+                      )}`}
+                    >
+                      {getSeverityLabel(suggestion.severity)}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
+
+                  <h4 className="font-bold text-white text-sm mb-2 group-hover:text-cyan-400 transition-colors">
+                    {suggestion.title}
+                  </h4>
+
+                  <p className="text-xs text-gray-400 leading-relaxed">
+                    {suggestion.description}
+                  </p>
+
+                  {suggestion.element && (
+                    <div className="mt-3 pt-3 border-t border-[#222] flex items-center gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
+                      <p className="text-[10px] text-gray-500 font-mono">
+                        TARGET: {suggestion.element}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        ))}
+        ) : (
+          <div className="h-40 flex items-center justify-center text-gray-600 text-xs italic">
+            No hay sugerencias en esta categoría.
+          </div>
+        )}
       </div>
     </div>
   );
